@@ -1,9 +1,37 @@
 found_files_header: "Znalezione pliki:"
 auto_file_name_stem: "scalone"
+time_taken: 'Scalanie zajęło %{duration_seconds} s'
+found_file: '%{index}. %{path}'
+progress:
+  found_items_scanning: 'Znaleziono %{count} plików...'
+  document_conversion: 'Konwersja dokumentów do PDF: ukończono %{current}/%{total_count}'
+  image_conversion: 'Konwersja obrazów do PDF: ukończono %{current}/%{total_count}'
+  final_join: 'Łączenie plików PDF w jeden plik...'
 debug:
   excess_dpi: "Żądane DPI wymagałoby powiększenia obrazu, ignoruję..."
   zero_mediabox: "Media box dokumentu %{document} jest pusty."
   adding_image_pdf: "Dodawanie ImagePdf z %{page_count} stronami."
+  resizing_image: 'Zmiana rozmiaru obrazu "%{name}" z %{width}x%{height} na %{target_width}x%{target_height} (skala: %{scale})'
   invalid_mediabox: "Nie można odczytać rozmiaru media box pierwszej strony dokumentu %{document}."
+  root_not_found: 'Nie znaleziono katalogu głównego %{item}.'
+  loading_file: 'Wczytywanie pliku: %{path}'
+  loaded_file_in: 'Plik %{path} wczytano w %{seconds} s.'
+  command_parsed_time: 'Przetworzono wiersz poleceń w %{millis} ms'
+  reading_preset: "Odczyt konfiguracji z presetu w %{path}"
+  dir_tree: "Tworzenie drzewa katalogów dla %{path}"
+  file_is_dir: "Podana ścieżka jest katalogiem, a nie plikiem: %{path}"
+using-preloaded-source: 'Użycie wczytanego wcześniej elementu %{index}-%{path}'
 error:
+  docpdf_conversion: 'Błąd podczas konwersji dokumentu %{path} do PDF.'
+  image_loading: 'Błąd podczas wczytywania obrazu %{path}.'
+  invalid_mediabox: 'Nie można odczytać media box żadnej strony dokumentu %{document}.'
+  not_supported: 'Następujący plik ma nieobsługiwany typ - %{path}'
+  no_valid_files: 'Nie wykryto prawidłowych plików w podanych ścieżkach'
+  libreoffice_not_found: 'Nie znaleziono LibreOffice, więc pliki dokumentów (np. .doc, .docx, .odt) nie mogą zostać skonwertowane. Zainstaluj LibreOffice lub wskaż plik wykonywalny soffice za pomocą --libreoffice-path. Scalanie przerwane.'
+  invalid_config_path: 'Nieprawidłowa ścieżka pliku - %{path}'
   missing_config_file: 'Plik z konfiguracją nie istnieje - %{path}'
+  image_invalid_format: 'Nierozpoznany format obrazu: %{path}'
+  image_invalid_pixel_type: 'Nierozpoznany format pikseli: %{path}'
+  margin_too_large: 'Margines %{margin} nie pozostawia obszaru do druku na stronie %{page} dla obrazu %{path}.'
+  failed_count: "Nie udało się dodać %{count} plików: %{indices}"
+  what_if_mode: "Tryb what-if włączony"
