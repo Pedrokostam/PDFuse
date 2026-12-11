@@ -698,12 +698,8 @@ pub fn merge_documents(
         }
     }
 
-    // lopdf 0.39 writer bug: with use_object_streams the xref stream's /Index
-    // omits the ObjStm container objects (create_xref_steam iterates the stale
-    // pre-save xref.size), so the catalog living in an ObjStm is unreachable and
-    // readers see zero pages. Keep object streams off until lopdf fixes it.
     let options = SaveOptions {
-        use_object_streams: false,
+        use_object_streams: true,
         use_xref_streams: true,
         ..Default::default()
     };

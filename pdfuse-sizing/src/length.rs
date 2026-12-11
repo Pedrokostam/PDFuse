@@ -209,7 +209,7 @@ impl Display for Length {
 /// Converts to a float objects, using points as measurement
 impl From<Length> for lopdf::Object {
     fn from(val: Length) -> Self {
-        Self::Real(val.points() as f32)
+        Self::Real(val.points())
     }
 }
 
