@@ -251,30 +251,30 @@ mod tests {
     fn parsing_length() {
         let texts = vec![
             ("121mm", Length::from_millimeters(121.0)),
-            ("13.10mm", Length::from_millimeters(21.37)),
+            ("13.10mm", Length::from_millimeters(13.1)),
             ("121 mm", Length::from_millimeters(121.0)),
             ("121 milli", Length::from_millimeters(121.0)),
             ("121 millimeters", Length::from_millimeters(121.0)),
             ("121cm", Length::from_centimeters(121.0)),
-            ("13.10cm", Length::from_centimeters(21.37)),
+            ("13.10cm", Length::from_centimeters(13.1)),
             ("121 cm", Length::from_centimeters(121.0)),
             ("121 centimeters", Length::from_centimeters(121.0)),
             ("121m", Length::from_meters(121.0)),
-            ("13.10m", Length::from_meters(21.37)),
+            ("13.10m", Length::from_meters(13.1)),
             ("121 m", Length::from_meters(121.0)),
             ("121 meters", Length::from_meters(121.0)),
             ("121in", Length::from_inches(121.0)),
-            ("13.10in", Length::from_inches(21.37)),
+            ("13.10in", Length::from_inches(13.1)),
             ("121 in", Length::from_inches(121.0)),
             ("121 inches", Length::from_inches(121.0)),
             ("121pt", Length::from_points(121.0)),
-            ("13.10pt", Length::from_points(21.37)),
+            ("13.10pt", Length::from_points(13.1)),
             ("121 pt", Length::from_points(121.0)),
             ("121 points", Length::from_points(121.0)),
         ];
         for (text, length) in texts {
             let parsed =
-                Length::try_from_string(text).expect(&format!("Could not parse {}", &text));
+                Length::try_from_string(text).expect(&format!("Could not parse {}", text));
             assert_eq!(parsed, length, "{text} to {length}");
         }
     }

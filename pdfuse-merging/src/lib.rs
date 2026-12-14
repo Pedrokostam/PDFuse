@@ -38,15 +38,12 @@ mod tests {
 
     use super::*;
     fn get_path_crate() -> SafePath {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests")
-            .join("data")
-            .join("input.json");
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         assert!(path.exists());
         path.into()
     }
     fn get_path_workspace() -> SafePath {
-        get_path_crate().join("..").into()
+        get_path_crate().join("..")
     }
     fn run_command(path: &Path, page: usize) -> anyhow::Result<Page> {
         assert!(cfg!(windows));
