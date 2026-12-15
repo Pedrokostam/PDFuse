@@ -60,7 +60,7 @@ Enabling this option will sort all found files by path after collection.
 Useful when using drag & drop, as input order may be unpredictable."#;
 
 pub const BOOKMARKS_HELP: &str =
-    "Add bookmarks to output PDF, containing the filename and index of added items.";
+    "Add bookmarks to output PDF for each added item: none, strip, index, name or index-name (default).";
 
 pub const CONFIG_HELP: &str = "Load a configuration file with preset options.";
 pub const NO_CONFIG_HELP: &str = "Prevents loading any config, even implicit ones.";

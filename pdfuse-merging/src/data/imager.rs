@@ -4,7 +4,7 @@ use pdfuse_parameters::path::SourcePath;
 use pdfuse_sizing::paper::CustomPage;
 use pdfuse_sizing::{Length, Size};
 use pdfuse_utils::debug_t;
-use pdfuse_utils::log::{debug, error};
+use pdfuse_utils::log::error;
 
 use crate::conditional_slow_down;
 use crate::data::document_source::DocumentSources;
@@ -133,10 +133,6 @@ impl Imager {
         let scale = page_with_margins.fit_size(&image_size);
         let on_page = image_size * scale;
         let position = get_image_translation(page_size, on_page, self.margin);
-        debug!(
-            "źź AddImage scale {scale} image size {}",
-            image_size.as_unit_string(pdfuse_sizing::Unit::Millimeter)
-        );
 
         self.page_paths.push(image_path.clone());
         self.placements.push(PlacedImage {
@@ -151,16 +147,7 @@ impl Imager {
 
 /// Loads the image as a `DynamicImage` and scales it down to match the given dpi and page size.
 fn adjust_to_dpi(mut image: LoadedImage, draw_area: CustomPage, dpi: f64) -> DynamicImage {
-    error!(
-        "Image {} of size {}x{} to fit in {} at dpi {}",
-        image.source_path(),
-        image.width(),
-        image.height(),
-        draw_area.as_unit_string(pdfuse_sizing::Unit::Millimeter),
-        dpi
-    );
     if dpi < 0.0 {
-        error!("DPI below zero, no resizing done!",);
         return image.deconstruct().0;
     }
     // we are resizing the image, so the raw jpeg data is no longer applicable

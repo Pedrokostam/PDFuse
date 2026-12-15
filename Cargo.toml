@@ -61,7 +61,6 @@ lopdf = {version = "0.48.0", features = [
 [workspace.lints.clippy]
 
 
-
 [dependencies]
 pdfuse-sizing = { path = "pdfuse-sizing" }
 pdfuse-utils = { path = "pdfuse-utils" }

@@ -1,9 +1,16 @@
+set positional-arguments
+
 alias bfuse := build-pdfuse
 alias ball := build-all
 alias bhaal := build-all
 alias bfind := build-pdfind
 alias rfuse := run-pdfuse
 alias rfind := run-pdfind
+alias bfuser := build-pdfuse-release
+alias bfinder := build-pdfind-release
+alias balr := build-all-release
+alias rfuser := run-pdfuse-release
+alias rfinder := run-pdfind-release
 
 # List all available recipes
 default:
@@ -24,6 +31,17 @@ build-pdfind:
 [group('build')]
 build-all: build-pdfind build-pdfuse
 
+[group('build')]
+build-pdfuse-release:
+   cargo build --release --bin pdfuse
+
+[group('build')]
+build-pdfind-release:
+   cargo build --release --bin pdfind
+
+[group('build')]
+build-all-release: build-pdfind-release build-pdfuse-release
+
 [group('run')]
 run-pdfuse:
    cargo run --bin pdfuse --
@@ -31,6 +49,14 @@ run-pdfuse:
 [group('run')]
 run-pdfind:
    cargo run --bin pdfind --
+
+[group('run')]
+run-pdfuse-release *args:
+   cargo run --release --bin pdfuse -- "$@"
+
+[group('run')]
+run-pdfind-release *args:
+   cargo run --release --bin pdfind -- "$@"
 
 # Launch all tests in the whole workspace
 test:

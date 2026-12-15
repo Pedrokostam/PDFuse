@@ -4,7 +4,7 @@ use pdfuse_parameters::{
     path::{create_temp_dir, SafePath},
     Parameters,
 };
-use pdfuse_utils::{get_registered_progress_iterator, log::debug, Indexed};
+use pdfuse_utils::{get_registered_progress_iterator, Indexed};
 
 use crate::error::DocumentLoadError;
 
@@ -33,7 +33,6 @@ impl ProgressJoinHandle {
                 .collect();
             output
         });
-        debug!("_&doc thread started");
         ProgressJoinHandle { handle }
     }
 
@@ -57,7 +56,6 @@ impl OptionalThread {
     }
 
     pub fn get_converted_data(self) -> Vec<Indexed<Result<Data, DocumentLoadError>>> {
-        debug!("_&Waiting for doc thread to finish");
         match self {
             OptionalThread::NoOp => vec![],
             OptionalThread::Thread(join_handle) => join_handle

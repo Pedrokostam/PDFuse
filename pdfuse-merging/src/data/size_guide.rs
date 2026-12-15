@@ -41,24 +41,32 @@ impl SizeGuide {
         let mut has_any_image = false;
         let mut has_any_document = false;
         let mut is_previous_element_document = false;
+        let mut seen_sized = false;
+        let mut has_leading_image = false;
+        let mut leading_needs_libre = false;
         for path in source_paths.iter().map(|p| p.value()) {
             match path {
                 SourcePath::Image(_) => {
                     has_any_image = true;
+                    has_leading_image |= !seen_sized;
                     document_before_image |= is_previous_element_document;
                     is_previous_element_document = false;
                 }
                 SourcePath::Pdf(_) => {
                     // skip
+                    seen_sized = true;
                     is_previous_element_document = false;
                 }
                 SourcePath::LibreDocument(_) => {
+                    // Leading images inherit the size of the first sized element.
+                    leading_needs_libre |= has_leading_image && !seen_sized;
+                    seen_sized = true;
                     is_previous_element_document = true;
                     has_any_document = true;
                 }
             }
         }
-        println! {"{has_any_image:?},{document_before_image:?}"};
+        let document_before_image = document_before_image || leading_needs_libre;
         match (has_any_image, has_any_document, document_before_image) {
             // No images, no worry
             (false, _, _) => GuideRequirement::SizeInformationNotNeeded,
@@ -84,18 +92,26 @@ impl SizeGuide {
         if !all_data.is_sorted() {
             all_data.sort_unstable();
         }
+        // Images before any sized element take the size of the first one's first page.
+        let leading = all_data
+            .iter()
+            .find_map(|d| match d.value() {
+                Ok(Data::Document(doc)) => doc.first_page_size().ok(),
+                _ => None,
+            })
+            .unwrap_or(fallback);
         let mut size_map: Vec<CustomPage> = vec![];
         for ind_res in all_data.iter() {
             match ind_res.value() {
                 Err(_) => continue,
                 Ok(data) => match data {
                     Data::Image(_) => {
-                        let last_val = size_map.last().unwrap_or(&fallback);
+                        let last_val = size_map.last().unwrap_or(&leading);
                         size_map.resize(ind_res.index() + 1, *last_val);
                     } // there should be no images here anyway
                     Data::Document(loaded_document) => {
                         // get the last value in map
-                        let last_val = size_map.last().unwrap_or(&fallback);
+                        let last_val = size_map.last().unwrap_or(&leading);
                         // propagate it until the index of the current item
                         size_map.resize(ind_res.index(), *last_val);
                         // if this document has size, append it
@@ -193,11 +209,44 @@ mod tests {
     }
 
     #[test]
-    fn test_can_create_guide_pdf_after_images() {
+    fn test_can_create_guide_libre_after_leading_images() {
         let source_paths = indexise(&[image(), image(), image(), libre()]);
         assert_eq!(
             SizeGuide::need_to_wait_for_pdf_threads(&source_paths, &params()),
+            GuideRequirement::WaitForLibreConversion
+        )
+    }
+
+    #[test]
+    fn test_can_create_guide_libre_then_pdf_after_leading_image() {
+        let source_paths = indexise(&[image(), libre(), pdf()]);
+        assert_eq!(
+            SizeGuide::need_to_wait_for_pdf_threads(&source_paths, &params()),
+            GuideRequirement::WaitForLibreConversion
+        )
+    }
+
+    #[test]
+    fn test_can_create_guide_pdf_then_libre_after_leading_image() {
+        let source_paths = indexise(&[image(), pdf(), libre()]);
+        assert_eq!(
+            SizeGuide::need_to_wait_for_pdf_threads(&source_paths, &params()),
             GuideRequirement::RunInParallelWithLibreConversion
+        )
+    }
+
+    #[test]
+    fn test_can_create_guide_libre_after_leading_image_forced_fallback() {
+        let source_paths = indexise(&[image(), libre()]);
+        assert_eq!(
+            SizeGuide::need_to_wait_for_pdf_threads(
+                &source_paths,
+                &Parameters {
+                    force_image_page_fallback_size: true,
+                    ..Default::default()
+                }
+            ),
+            GuideRequirement::SizeInformationNotNeeded
         )
     }
 }

@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use indicatif::ProgressBar;
-use pdfuse_utils::{error_t, get_registered_busy_indicator};
+use pdfuse_utils::{error_t, finish_busy_indicator, get_registered_busy_indicator};
 use pdfuse_utils::{info_t, Indexed};
 use walkdir::{DirEntry, WalkDir};
 
@@ -128,7 +128,7 @@ pub fn get_files(
     if sort {
         valid_paths.sort();
     }
-    drop(busy);
+    finish_busy_indicator(&busy);
     info_t!("found_files_header");
     let files: Vec<Indexed<SourcePath>> = valid_paths
         .into_iter()

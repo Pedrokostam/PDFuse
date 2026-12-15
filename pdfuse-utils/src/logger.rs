@@ -81,10 +81,7 @@ pub fn set_max_level(lvl: impl Into<LevelFilter>) {
     log::set_max_level(lvl.into());
 }
 
+/// Called at exit. Finished bars stay on screen; `MultiProgress::clear` would wipe them all.
 pub fn finish_progress_bar() -> Result<(), std::io::Error> {
-    MULTI
-        .get()
-        .expect("Bridge logger has not been set!")
-        .clear()
+    Ok(())
 }
-

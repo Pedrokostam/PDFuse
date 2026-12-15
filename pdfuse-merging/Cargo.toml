@@ -16,6 +16,7 @@ rayon.workspace=true
 regex = {workspace = true}
 anyhow = { workspace = true }
 thiserror.workspace=true
+
 [lints]
 workspace = true
 

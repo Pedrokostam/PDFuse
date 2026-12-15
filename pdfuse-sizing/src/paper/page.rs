@@ -77,7 +77,7 @@ impl TransposableSize for Page {
         match self {
             Page::Standard(iso_paper) => Page::Standard(iso_paper.transposed()),
             Page::Custom(custom_size) => Page::Custom(custom_size.transposed()),
-            Page::American(us_paper) => Page::Custom(us_paper.to_custom_size()),
+            Page::American(us_paper) => Page::Custom(us_paper.to_custom_size().transposed()),
         }
     }
 
@@ -85,7 +85,7 @@ impl TransposableSize for Page {
         match self {
             Page::Standard(iso_paper) => iso_paper.transpose(),
             Page::Custom(custom_size) => custom_size.transpose(),
-            Page::American(us_paper) => us_paper.to_custom_size().transpose(),
+            Page::American(us_paper) => *self = Page::Custom(us_paper.to_custom_size().transposed()),
         }
     }
 }

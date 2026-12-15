@@ -7,7 +7,7 @@ pub mod collections;
 pub use indexed::Indexed;
 pub use log;
 // use logger::CONSOLE_LOGGER;
-pub use progress::{get_registered_busy_indicator, get_registered_progress_iterator,get_registered_progress_iterator_parallel, BusyIndicator};
+pub use progress::{finish_busy_indicator, get_registered_busy_indicator, get_registered_progress_iterator,get_registered_progress_iterator_parallel, BusyIndicator};
 pub use rust_i18n;
 rust_i18n::i18n!();
 

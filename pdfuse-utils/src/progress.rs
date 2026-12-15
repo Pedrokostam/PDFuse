@@ -1,7 +1,8 @@
-use std::{borrow::Cow, time::Duration};
+use std::{borrow::Cow, fmt::Write, time::Duration};
 
 use indicatif::{
-    ParallelProgressIterator, ProgressBar, ProgressBarIter, ProgressIterator, ProgressStyle,
+    ParallelProgressIterator, ProgressBar, ProgressBarIter, ProgressDrawTarget, ProgressIterator, ProgressState,
+    ProgressStyle,
 };
 
 use crate::register_progressbar;
@@ -10,25 +11,60 @@ use rayon::prelude::*;
 // pub fn close_busy_indicator(){
 // }
 
+fn write_fine_time(duration: Duration, w: &mut dyn Write) {
+    let secs = duration.as_secs();
+    let _ = if secs == 0 {
+        write!(w, "{:.2}s", duration.as_secs_f64())
+    } else if secs < 60 {
+        write!(w, "{secs}s")
+    } else {
+        write!(w, "{}m{:02}s", secs / 60, secs % 60)
+    };
+}
+
+fn with_fine_time_keys(style: ProgressStyle) -> ProgressStyle {
+    style
+        .with_key("fine_elapsed", |s: &ProgressState, w: &mut dyn Write| {
+            write_fine_time(s.elapsed(), w)
+        })
+        .with_key("fine_duration", |s: &ProgressState, w: &mut dyn Write| {
+            write_fine_time(s.duration(), w)
+        })
+}
+
 pub fn get_registered_busy_indicator(msg: &str) -> ProgressBar {
-    let b = ProgressBar::new_spinner().with_style(
-        ProgressStyle::default_spinner()
-            .template("{spinner} {msg} | {elapsed}")
-            .unwrap()
-            .tick_strings(&[
-                "▁▃▅▇█▇▅▃",
-                "▃▅▇█▇▅▃▁",
-                "▅▇█▇▅▃▁▃",
-                "▇█▇▅▃▁▃▅",
-                "█▇▅▃▁▃▅▇",
-                "▇▅▃▁▃▅▇█",
-                "▅▃▁▃▅▇█▇",
-                "▃▁▃▅▇█▇▅",
-            ]),
+    let b = ProgressBar::with_draw_target(None, ProgressDrawTarget::hidden()).with_style(
+        with_fine_time_keys(
+            ProgressStyle::default_spinner()
+                .template("{spinner} {msg} | {fine_elapsed}")
+                .unwrap(),
+        )
+        .tick_strings(&[
+            "▁▃▅▇█▇▅▃",
+            "▃▅▇█▇▅▃▁",
+            "▅▇█▇▅▃▁▃",
+            "▇█▇▅▃▁▃▅",
+            "█▇▅▃▁▃▅▇",
+            "▇▅▃▁▃▅▇█",
+            "▅▃▁▃▅▇█▇",
+            "▃▁▃▅▇█▇▅",
+        ]),
     );
-    b.set_message(msg.to_owned());
+    // hidden until registered: set_message/tick on a stderr-targeted bar draws outside the MultiProgress
+    let b = b.with_message(msg.to_owned());
+    let b = register_progressbar(b);
     b.enable_steady_tick(Duration::from_millis(50));
-    register_progressbar(b)
+    b
+}
+
+/// Stops the spinner and leaves its line on screen with the final elapsed time.
+pub fn finish_busy_indicator(bar: &ProgressBar) {
+    bar.set_style(with_fine_time_keys(
+        ProgressStyle::default_spinner()
+            .template("{msg} | {fine_elapsed}")
+            .unwrap(),
+    ));
+    bar.finish();
 }
 
 pub fn get_registered_progress_iterator<T, I>(
@@ -66,12 +102,14 @@ fn get_progress_indicator(
 ) -> ProgressBar {
     ProgressBar::new(total_count.into())
         .with_style(
-            ProgressStyle::default_spinner()
-                .template(
-                    "{msg} {wide_bar:.green/dim} {pos}/{len} {elapsed_precise}/{duration_precise}",
-                )
-                .unwrap()
-                .progress_chars("█▒░"),
+            with_fine_time_keys(
+                ProgressStyle::default_spinner()
+                    .template(
+                        "{msg} {wide_bar:.green/dim} {pos}/{len} {fine_elapsed}/{fine_duration}",
+                    )
+                    .unwrap(),
+            )
+            .progress_chars("█▒░"),
         )
         .with_message(message)
 }

@@ -5,9 +5,9 @@ use pdfuse_parameters::{
 };
 use pdfuse_utils::{
     collections::ensure_sorted,
-    error_t, get_registered_busy_indicator, get_registered_progress_iterator,
+    error_t, finish_busy_indicator, get_registered_busy_indicator, get_registered_progress_iterator,
     get_registered_progress_iterator_parallel,
-    log::{debug, error},
+    log::error,
     Indexed,
 };
 use rayon::iter::ParallelIterator;
@@ -121,7 +121,6 @@ fn size_information_not_needed(
     parameters: &Parameters,
     optional_thread: OptionalThread,
 ) -> Vec<IndexedPdfResult<LoadedDocument>> {
-    debug!("size_information_not_needed");
     run_in_parallel_with_libre(loaded_images, loaded_pdfs, parameters, optional_thread)
 }
 /// Images (if any) do not need to rely on libre documents' sizes.
@@ -133,7 +132,6 @@ fn run_in_parallel_with_libre(
     parameters: &Parameters,
     optional_thread: OptionalThread,
 ) -> Vec<IndexedPdfResult<LoadedDocument>> {
-    debug!("run_in_parallel_with_libre");
     let mut loaded_images_pdfs: Vec<IndexedPdfResult<Data>> =
         loaded_images.into_iter().chain(loaded_pdfs).collect();
 
@@ -160,7 +158,6 @@ fn wait_for_libre(
     parameters: &Parameters,
     optional_thread: OptionalThread,
 ) -> Vec<IndexedPdfResult<LoadedDocument>> {
-    debug!("wait_for_libre",);
     let loaded_converted_documents: Vec<IndexedPdfResult<Data>> =
         optional_thread.get_converted_data();
 
@@ -181,7 +178,6 @@ fn sequential_documentize(
     mut loaded_all: Vec<IndexedPdfResult<Data>>,
     message: &str,
 ) -> Vec<Indexed<Result<LoadedDocument, DocumentLoadError>>> {
-    debug!("sequential_documentize");
     ensure_sorted(&mut loaded_all);
     assert!(loaded_all.is_sorted_by(|x, z| x.index() < z.index()));
     let iterator =
@@ -196,10 +192,6 @@ fn sequential_documentize(
             Ok(item) => {
                 match item {
                     Data::Document(loaded_document) => {
-                        debug!("Processing document: {}", loaded_document.source_paths());
-                        for (i, custom_page) in loaded_document.page_sizes().iter().enumerate() {
-                            debug!("\tPage {}: {:?}", i, custom_page);
-                        }
                         if let Some(img) = imager {
                             let new_images = img.close_and_into_loaded_document();
                             output.push(Indexed::new(index - 1, Ok(new_images)));
@@ -210,7 +202,6 @@ fn sequential_documentize(
                         output.push(Indexed::new(index, Ok(loaded_document)));
                     }
                     Data::Image(loaded_image) => {
-                        debug!("Processing image: {}", loaded_image.source_path());
                         let refimg = imager.get_or_insert_with(|| {
                             Imager::new(
                                 "title",
@@ -301,14 +292,11 @@ fn documentize(
 ) -> Vec<Indexed<Result<LoadedDocument, DocumentLoadError>>> {
     if let Ok(val) = env::var("PARALLEL") {
         if val == "SEQ" {
-            debug!("PARALLEL_SEQ");
             parallel_documentize_seq(parameters, guide, loaded_all, message)
         } else {
-            debug!("PARALLEL");
             parallel_documentize(parameters, guide, loaded_all, message)
         }
     } else {
-        debug!("SEQUENTIAL");
         sequential_documentize(parameters, guide, loaded_all, message)
     }
 }
@@ -489,7 +477,6 @@ pub fn merge_documents(
     bookmark: Bookmarks,
 ) {
     // Define a starting max_id (will be used as start index for object_ids)
-    println!("Documents: {}",documents.len());
     assert!(
         !documents.is_empty(),
         "No documents to merge!"
@@ -548,8 +535,10 @@ pub fn merge_documents(
                     None,
                 )
             });
-            let input = bookmarks::extract_bookmarks(&iterated_document, fallback_page);
-            bookmarks::add_to_document(&mut output_document, &input, file_parent);
+            if bookmark != Bookmarks::Strip {
+                let input = bookmarks::extract_bookmarks(&iterated_document, fallback_page);
+                bookmarks::add_to_document(&mut output_document, &input, file_parent);
+            }
         }
 
         output_documents_pages.extend(page_ids.iter().map(|&page_id| {
@@ -571,7 +560,6 @@ pub fn merge_documents(
         // All other objects should be collected and inserted into the main Document
         match object.type_name().unwrap_or(b"") {
             b"Catalog" => {
-                println!("Catalog");
                 // Collect a first "Catalog" object and use it for the future "Pages"
                 catalog_object = Some((
                     if let Some((id, _)) = catalog_object {
@@ -583,7 +571,6 @@ pub fn merge_documents(
                 ));
             }
             b"Pages" => {
-                println!("Pages");
                 // Collect and update a first "Pages" object and use it for the future "Catalog"
                 // We have also to merge all dictionaries of the old and the new "Pages" object
                 if let Ok(dictionary) = object.as_dict() {
@@ -605,16 +592,12 @@ pub fn merge_documents(
                 }
             }
             b"Page" => {
-                println!("Page");
             } // Ignored, processed later and separately
             b"Outlines" => {
-                println!("Outlines");
             } // Ignored, not supported yet
             b"Outline" => {
-                println!("Outline");
             } // Ignored, not supported yet
             _ => {
-                println!("Other");
                 output_document.objects.insert(*object_id, object.clone());
             }
         }
@@ -623,6 +606,7 @@ pub fn merge_documents(
     // If no "Pages" object found abort
     if pages_object.is_none() {
         error_t!("debug.root_not_found", item = "Page");
+        finish_busy_indicator(&busy);
         return;
     }
     // Iterate over all "Page" objects and collect into the parent "Pages" created before
@@ -640,6 +624,7 @@ pub fn merge_documents(
     // If no "Catalog" found abort
     if catalog_object.is_none() {
         error_t!("debug.root_not_found", item = "Catalog");
+        finish_busy_indicator(&busy);
         return;
     }
 
@@ -704,7 +689,6 @@ pub fn merge_documents(
         ..Default::default()
     };
     output_document.compress();
-    print!("Saving document with {} pages",output_document.page_iter().count());
     let mut file = File::create(output_path).expect("Destination should be writable");
     let _ = output_document.save_with_options(&mut file, options);
     // output_document.save(output_path).unwrap();
@@ -720,7 +704,7 @@ pub fn merge_documents(
             indices = indices
         );
     }
-    busy.finish_and_clear();
+    finish_busy_indicator(&busy);
     // Save the merged PDF
     // Store file in current working directory.
     // Note: Line is excluded when running tests
