@@ -9,7 +9,7 @@ use walkdir::{DirEntry, WalkDir};
 use crate::path::{SafePath, SourcePath};
 
 pub(crate) const IMAGE_EXTENSIONS: &[&str] = &[
-    "bmp", "jpeg", "jp2", "jpg", "jpx", "jxr", "pam", "pbm", "pnm", "png", "psd", "tiff",
+    "bmp", "jp2", "jpeg", "jpg", "jpx", "jxr", "pam", "pbm", "png", "pnm", "psd", "tiff",
 ];
 
 pub(crate) const DRAWING_EXTENSIONS: &[&str] = &[
@@ -17,8 +17,8 @@ pub(crate) const DRAWING_EXTENSIONS: &[&str] = &[
 ];
 
 pub(crate) const PRESENTATION_EXTENSIONS: &[&str] = &[
-    "dps", "dpt", "fodp", "odp", "otp", "pot", "potm", "potx", "pps", "ppsx", "ppt", "pptx", "sxd",
-    "sti", "xml",
+    "dps", "dpt", "fodp", "odp", "otp", "pot", "potm", "potx", "pps", "ppsx", "ppt", "pptx",
+    "sxd", "sti", "xml",
 ];
 
 pub(crate) const CALC_EXTENSIONS: &[&str] = &[
@@ -28,7 +28,7 @@ pub(crate) const CALC_EXTENSIONS: &[&str] = &[
 
 pub(crate) const TEXT_EXTENSIONS: &[&str] = &[
     "doc", "docm", "docx", "dot", "dotm", "dotx", "fodt", "htm", "html", "hwp", "lwp", "odm",
-    "odt", "oth", "ott", "psw", "rtf", "stw", "sxw", "txt", "wpd", "wpt", "wps", "xhtml", "xml",
+    "odt", "oth", "ott", "psw", "rtf", "stw", "sxw", "txt", "wpd", "wps", "wpt", "xhtml", "xml",
 ];
 
 pub(crate) const PDF_EXTENSIONS: &[&str] = &["pdf"];
