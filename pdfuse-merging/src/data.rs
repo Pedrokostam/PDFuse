@@ -1,18 +1,16 @@
-use lopdf::{Document, Object, ObjectId, SaveOptions};
+use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, SaveOptions};
 use pdfuse_parameters::{
     path::{SafePath, SourcePath},
     Bookmarks, Parameters,
 };
 use pdfuse_utils::{
-    collections::ensure_sorted,
-    error_t, finish_busy_indicator, get_registered_busy_indicator, get_registered_progress_iterator,
-    get_registered_progress_iterator_parallel,
-    log::error,
+    collections::ensure_sorted, error_t, finish_busy_indicator, get_registered_busy_indicator,
+    get_registered_progress_iterator, get_registered_progress_iterator_parallel, log::error,
     Indexed,
 };
 use rayon::iter::ParallelIterator;
 use size_guide::SizeGuide;
-use std::{collections::BTreeMap, env, error::Error, fmt::Display, fs::File, path::Path};
+use std::{collections::HashSet, env, error::Error, fmt::Display, fs::File, path::Path};
 
 pub use imager::Imager;
 pub use loaded_document::LoadedDocument;
@@ -320,28 +318,7 @@ fn one_image_imager(
         Err(e) => Err(e.into()),
     }
 }
-/*
-Ok(data) => match data {
-               Data::Image(loaded_image) => {
-               let refimg = imager.get_or_insert_with(||Imager::new(
-                       "title",
-                       guide.get_size(index),
-                       parameters.image_dpi,
-                       parameters.margin,
-                       parameters.image_quality,
-                       parameters.image_lossless_compression,
-                   ));
-                   let path = loaded_image.source_path().to_display_string();
-                   match refimg.add_image(loaded_image) {
-                       Ok(_) => (),
-                       Err(e) => log::error!("{e} - {path}"),
-                   }
-                   Ok(LoadedDocument(imager.close_and_into_document()))
-               }
-               Data::Document(loaded_document) => Ok(loaded_document),
-           },
-           Err(err) => Err(err),
-*/
+
 pub fn load(sources: Vec<Indexed<SourcePath>>, parameters: &Parameters) {
     if !sources.is_sorted_by_key(|x| x.index()) {
         panic!("Paths are supposed to be sorted already!");
@@ -395,6 +372,7 @@ pub fn load(sources: Vec<Indexed<SourcePath>>, parameters: &Parameters) {
     );
 }
 
+
 fn inspect_err(error: &impl Error) {
     error!("{error}")
 }
@@ -417,281 +395,156 @@ fn preload_pdf(path: SafePath) -> PdfResult<Data> {
         .inspect_err(inspect_err)
 }
 
-// fn add_page_objects(
-//     loaded_docs: impl Iterator<Item = IndexedPdfResult<LoadedDocument>>,
-//     bookmark: Bookmarks,
-//     output_document_pages: &mut BTreeMap<ObjectId, Object>,
-//     output_document_objects: &mut BTreeMap<ObjectId, Object>,
-//     output_document: &mut Document,
-//     max_id: &mut u32,
-//     first_page_of_doc:&mut bool,
-// ) {
-//     let mut errors: Vec<usize> = vec![];
-//     for result in loaded_docs {
-//         if result.value().is_err() {
-//             errors.push(result.index());
-//             return;
-//         }
-//         let (index, res_loaded_document) = result.deconstruct();
-//         let loaded_document = res_loaded_document.expect("Already checked for errors");
-//         let path = loaded_document.source_path().to_owned();
-//         let mut iterated_document: Document = loaded_document.into();
-//         iterated_document.renumber_objects_with(*max_id);
-//         *max_id = iterated_document.max_id + 1;
-//         let mut output_bookmark_parent: Option<u32> = None;
-//         output_document_pages.extend(iterated_document.get_pages().into_values().map(
-//             |object_id| {
-//                 if *first_page_of_doc {
-//                     *first_page_of_doc = false;
-//                     let bookmark_text = match bookmark {
-//                         Bookmarks::None => None,
-//                         Bookmarks::Index => Some(format!("{index}")),
-//                         Bookmarks::IndexName => Some(format!("{} - {}", index, path.file_name())),
-//                     };
-//                     if let Some(txt) = bookmark_text {
-//                         let bookmark = Bookmark::new(txt, [0.0, 0.0, 1.0], 0, object_id);
-//                         let new_parent = output_document.add_bookmark(bookmark, None);
-//                         output_bookmark_parent = Some(new_parent);
-//                     }
-//                 }
-//                 (
-//                     object_id,
-//                     iterated_document.get_object(object_id).unwrap().to_owned(),
-//                 )
-//             },
-//         ));
-//         for (_, existing_bookmark) in iterated_document.bookmark_table {
-//             output_document.add_bookmark(existing_bookmark, output_bookmark_parent);
-//         }
-//         output_bookmark_parent = None;
-//         first_page_of_doc = true;
-//         output_document_objects.extend(iterated_document.objects);
-//     }
-// }
+const INHERITABLE_PAGE_KEYS: [&[u8]; 4] = [b"MediaBox", b"CropBox", b"Resources", b"Rotate"];
 
-// pub fn merge_documents<T>(documents: T, output_path: &Path)
-
-pub fn merge_documents(
-    documents: Vec<IndexedPdfResult<LoadedDocument>>,
-    output_path: &Path,
-    bookmark: Bookmarks,
-) {
-    // Define a starting max_id (will be used as start index for object_ids)
-    assert!(
-        !documents.is_empty(),
-        "No documents to merge!"
-    );
-    let busy = get_registered_busy_indicator("_&Generating PDF...");
-    // Keeps count of ids in the merged document
-    let mut max_id = 1;
-    // Collect all Documents Objects grouped by a map
-    let mut output_documents_pages: BTreeMap<ObjectId, Object> = BTreeMap::new();
-    let mut output_documents_objects: BTreeMap<ObjectId, Object> = BTreeMap::new();
-    let mut output_document = Document::with_version("1.5");
-    // https://github.com/J-F-Liu/lopdf/blob/0d65f6ed5b55fde1a583861535b4bfc6cdf42de1/README.md
-    let mut errors: Vec<usize> = vec![];
-    assert!(
-        documents.is_sorted_by_key(|i| i.index()),
-        "Indices are out-of-order in merge_documents!"
-    );
-    let mut bookmark_count = 0;
-    for result in documents {
-        if result.value().is_err() {
-            errors.push(result.index());
+// Pages can inherit these from ancestor Pages nodes; copy them onto the page
+// because the source Pages nodes are dropped during the merge.
+fn inherit_page_attributes(document: &mut Document, page_ids: &[ObjectId]) {
+    for &page_id in page_ids {
+        let Ok(page) = document.get_dictionary(page_id) else {
             continue;
-        }
-        let (_index, res_loaded_document) = result.deconstruct();
-        let loaded_document = res_loaded_document.expect("Already checked for errors");
-        let sources = loaded_document.source_paths();
-        let titles = sources.get_source_bookmarks(bookmark, bookmark_count);
-        let is_multi = sources.is_multi();
-        bookmark_count += titles.len();
-
-        let mut iterated_document: Document = loaded_document.into();
-        iterated_document.renumber_objects_with(max_id);
-        max_id = iterated_document.max_id + 1;
-
-        // Page ids in page order, in the just-renumbered object space. The
-        // final renumber_objects() keeps bookmark page refs in sync, so ids
-        // captured here stay valid.
-        let page_ids: Vec<ObjectId> = iterated_document.get_pages().into_values().collect();
-        let fallback_page = page_ids.first().copied().unwrap_or((0, 0));
-
-        if is_multi {
-            // Image bundle: one source (hence one title) per page.
-            for (title, page_id) in titles.iter().zip(page_ids.iter()) {
-                output_document.add_bookmark(
-                    lopdf::Bookmark::new(title.clone(), FILE_BOOKMARK_COLOR, 0, *page_id),
-                    None,
-                );
-            }
-        } else {
-            // Single source (PDF or lone image): an optional per-file bookmark
-            // at the first page, with the input document's own bookmarks
-            // preserved beneath it (or at the top level when none is created).
-            let file_parent = titles.first().map(|title| {
-                output_document.add_bookmark(
-                    lopdf::Bookmark::new(title.clone(), FILE_BOOKMARK_COLOR, 0, fallback_page),
-                    None,
-                )
-            });
-            if bookmark != Bookmarks::Strip {
-                let input = bookmarks::extract_bookmarks(&iterated_document, fallback_page);
-                bookmarks::add_to_document(&mut output_document, &input, file_parent);
-            }
-        }
-
-        output_documents_pages.extend(page_ids.iter().map(|&page_id| {
-            (
-                page_id,
-                iterated_document.get_object(page_id).unwrap().to_owned(),
-            )
-        }));
-        output_documents_objects.extend(iterated_document.objects);
-    }
-
-    // Catalog and Pages are mandatory
-    let mut catalog_object: Option<(ObjectId, Object)> = None;
-    let mut pages_object: Option<(ObjectId, Object)> = None;
-
-    // Process all objects except "Page" type
-    for (object_id, object) in output_documents_objects.iter() {
-        // We have to ignore "Page" (as are processed later), "Outlines" and "Outline" objects
-        // All other objects should be collected and inserted into the main Document
-        match object.type_name().unwrap_or(b"") {
-            b"Catalog" => {
-                // Collect a first "Catalog" object and use it for the future "Pages"
-                catalog_object = Some((
-                    if let Some((id, _)) = catalog_object {
-                        id
-                    } else {
-                        *object_id
-                    },
-                    object.clone(),
-                ));
-            }
-            b"Pages" => {
-                // Collect and update a first "Pages" object and use it for the future "Catalog"
-                // We have also to merge all dictionaries of the old and the new "Pages" object
-                if let Ok(dictionary) = object.as_dict() {
-                    let mut dictionary = dictionary.clone();
-                    if let Some((_, ref object)) = pages_object {
-                        if let Ok(old_dictionary) = object.as_dict() {
-                            dictionary.extend(old_dictionary);
-                        }
+        };
+        let mut page = page.clone();
+        let mut visited = HashSet::from([page_id]);
+        let mut ancestor = page.get(b"Parent").and_then(Object::as_reference).ok();
+        // Malformed files can have a cyclic Parent chain.
+        while let Some(node_id) = ancestor.filter(|&id| visited.insert(id)) {
+            let Ok(node) = document.get_dictionary(node_id) else {
+                break;
+            };
+            for key in INHERITABLE_PAGE_KEYS {
+                // The page's own or a nearer ancestor's value wins. Null means absent in PDF.
+                if matches!(page.get(key), Err(_) | Ok(Object::Null)) {
+                    if let Ok(value) = node.get(key) {
+                        page.set(key, value.clone());
                     }
-
-                    pages_object = Some((
-                        if let Some((id, _)) = pages_object {
-                            id
-                        } else {
-                            *object_id
-                        },
-                        Object::Dictionary(dictionary),
-                    ));
                 }
             }
-            b"Page" => {
-            } // Ignored, processed later and separately
-            b"Outlines" => {
-            } // Ignored, not supported yet
-            b"Outline" => {
-            } // Ignored, not supported yet
-            _ => {
-                output_document.objects.insert(*object_id, object.clone());
-            }
+            ancestor = node.get(b"Parent").and_then(Object::as_reference).ok();
         }
+        document.set_object(page_id, page);
     }
+}
 
-    // If no "Pages" object found abort
-    if pages_object.is_none() {
-        error_t!("debug.root_not_found", item = "Page");
-        finish_busy_indicator(&busy);
+/// Titles the pages of one input and carries its own bookmarks over.
+fn add_bookmarks(
+    output: &mut Document,
+    input: &Document,
+    titles: &[String],
+    page_ids: &[ObjectId],
+    is_multi: bool,
+) {
+    // Without pages there is nothing for a bookmark to point at.
+    let Some(&fallback_page) = page_ids.first() else {
         return;
+    };
+    if is_multi {
+        // Image bundle: one source (hence one title) per page.
+        for (title, page_id) in titles.iter().zip(page_ids.iter()) {
+            output.add_bookmark(
+                lopdf::Bookmark::new(title.clone(), FILE_BOOKMARK_COLOR, 0, *page_id),
+                None,
+            );
+        }
+    } else {
+        // Single source (PDF or lone image): an optional per-file bookmark
+        // at the first page, with the input document's own bookmarks
+        // preserved beneath it (or at the top level when none is created).
+        let file_parent = titles.first().map(|title| {
+            output.add_bookmark(
+                lopdf::Bookmark::new(title.clone(), FILE_BOOKMARK_COLOR, 0, fallback_page),
+                None,
+            )
+        });
+        // The input's outline objects are pruned later; carry its entries over.
+        let entries = bookmarks::extract_bookmarks(input, fallback_page);
+        bookmarks::add_to_document(output, &entries, file_parent);
     }
-    // Iterate over all "Page" objects and collect into the parent "Pages" created before
-    for (object_id, object) in output_documents_pages.iter() {
-        if let Ok(dictionary) = object.as_dict() {
-            let mut dictionary = dictionary.clone();
-            dictionary.set("Parent", pages_object.as_ref().unwrap().0);
+}
 
-            output_document
-                .objects
-                .insert(*object_id, Object::Dictionary(dictionary));
+/// Moves one input's objects into `output` and returns its page ids in page order.
+fn append_document(
+    output: &mut Document,
+    loaded_document: LoadedDocument,
+    titles: &[String],
+    catalog: &mut Option<Dictionary>,
+) -> Vec<ObjectId> {
+    let is_multi = loaded_document.source_paths().is_multi();
+    let mut input: Document = loaded_document.into();
+    // Every input numbers its objects from 1; shift them to avoid collisions.
+    input.renumber_objects_with(output.max_id + 1);
+
+    // Taken after renumbering, so the ids are valid in the output.
+    let page_ids: Vec<ObjectId> = input.page_iter().collect();
+    // Must run while the source page tree still exists.
+    inherit_page_attributes(&mut input, &page_ids);
+    add_bookmarks(output, &input, titles, &page_ids, is_multi);
+
+    // Keep the first catalog for its document-level settings.
+    *catalog = catalog
+        .take()
+        .or_else(|| input.catalog().ok().cloned());
+    // Inserting into `objects` directly does not advance `max_id`.
+    output.max_id = input.max_id;
+    output.objects.extend(input.objects);
+    page_ids
+}
+
+/// Places all pages under a new page tree root, then removes objects that are no longer used.
+fn build_page_tree(output: &mut Document, page_ids: &[ObjectId], mut catalog: Dictionary) {
+    // A fresh Pages node, so that no input's inheritable attributes apply to other inputs.
+    // Its id is reserved (created) first, to allow pages to refer to it.
+    let pages_id = output.new_object_id();
+    for &page_id in page_ids {
+        if let Ok(page) = output.get_dictionary_mut(page_id) {
+            page.set("Parent", pages_id);
         }
     }
+    output.set_object(
+        pages_id,
+        dictionary! {
+            "Type" => "Pages",
+            "Count" => page_ids.len() as u32,
+            "Kids" => page_ids.iter().copied().map(Object::Reference).collect::<Vec<_>>(),
+        },
+    );
+    catalog.set("Pages", pages_id);
+    // Points to one input's outline; `build_outline` adds the merged one.
+    catalog.remove(b"Outlines");
+    let catalog_id = output.add_object(catalog);
+    output.trailer.set("Root", catalog_id);
 
-    // If no "Catalog" found abort
-    if catalog_object.is_none() {
-        error_t!("debug.root_not_found", item = "Catalog");
-        finish_busy_indicator(&busy);
-        return;
+    // Drops the inputs' old Catalog, Pages and Outline objects.
+    output.prune_objects();
+}
+
+fn build_outlines(output: &mut Document) {
+    // Close the id gaps left by pruning; also updates bookmark targets.
+    output.renumber_objects();
+
+    if let Some(outlines_id) = output.build_outline() {
+        output
+            .catalog_mut()
+            .expect("Root is set above")
+            .set("Outlines", Object::Reference(outlines_id));
     }
+}
 
-    let catalog_object = catalog_object.unwrap();
-    let pages_object = pages_object.unwrap();
-
-    // Build a new "Pages" with updated fields
-    if let Ok(dictionary) = pages_object.1.as_dict() {
-        let mut dictionary = dictionary.clone();
-
-        // Set new pages count
-        dictionary.set("Count", output_documents_pages.len() as u32);
-
-        // Set new "Kids" list (collected from documents pages) for "Pages"
-        dictionary.set(
-            "Kids",
-            output_documents_pages
-                .into_keys()
-                .map(Object::Reference)
-                .collect::<Vec<_>>(),
-        );
-
-        output_document
-            .objects
-            .insert(pages_object.0, Object::Dictionary(dictionary));
-    }
-
-    // Build a new "Catalog" with updated fields
-    if let Ok(dictionary) = catalog_object.1.as_dict() {
-        let mut dictionary = dictionary.clone();
-        dictionary.set("Pages", pages_object.0);
-        dictionary.remove(b"Outlines"); // Outlines not supported in merged PDFs
-
-        output_document
-            .objects
-            .insert(catalog_object.0, Object::Dictionary(dictionary));
-    }
-
-    output_document.trailer.set("Root", catalog_object.0);
-
-    // Update the max internal ID as wasn't updated before due to direct objects insertion
-    output_document.max_id = output_document.objects.len() as u32;
-
-    // Reorder all new Document objects
-    output_document.renumber_objects();
-
-    //Set any Bookmarks to the First child if they are not set to a page
-    output_document.adjust_zero_pages();
-
-    //Set all bookmarks to the PDF Object tree then set the Outlines to the Bookmark content map.
-    if let Some(n) = output_document.build_outline() {
-        if let Ok(Object::Dictionary(ref mut dict)) =
-            output_document.get_object_mut(catalog_object.0)
-        {
-            dict.set("Outlines", Object::Reference(n));
-        }
-    }
-
+fn save_document(output: &mut Document, output_path: &Path) {
+    // Object and xref streams give a smaller file; they require PDF 1.5.
     let options = SaveOptions {
         use_object_streams: true,
         use_xref_streams: true,
         ..Default::default()
     };
-    output_document.compress();
+    output.compress();
     let mut file = File::create(output_path).expect("Destination should be writable");
-    let _ = output_document.save_with_options(&mut file, options);
-    // output_document.save(output_path).unwrap();
+    output
+        .save_with_options(&mut file, options)
+        .expect("Merged PDF should be written");
+}
+
+fn report_failed(errors: &[usize]) {
     if !errors.is_empty() {
         let indices = errors
             .iter()
@@ -704,8 +557,58 @@ pub fn merge_documents(
             indices = indices
         );
     }
+}
+
+pub fn merge_documents(
+    documents: Vec<IndexedPdfResult<LoadedDocument>>,
+    output_path: &Path,
+    bookmark: Bookmarks,
+) {
+    assert!(!documents.is_empty(), "No documents to merge!");
+    let busy = get_registered_busy_indicator("_&Generating PDF...");
+    assert!(
+        documents.is_sorted_by_key(|i| i.index()),
+        "Indices are out-of-order in merge_documents!"
+    );
+    let mut output_document = Document::with_version("1.5");
+    let mut page_ids: Vec<ObjectId> = vec![];
+    let mut catalog: Option<Dictionary> = None;
+    let mut errors: Vec<usize> = vec![];
+    // Running total, so per-file indices continue across sources.
+    let mut bookmark_count = 0;
+    for result in documents {
+        if result.value().is_err() {
+            errors.push(result.index());
+            continue;
+        }
+        let (_index, res_loaded_document) = result.deconstruct();
+        let loaded_document = res_loaded_document.expect("Already checked for errors");
+        let titles = loaded_document
+            .source_paths()
+            .get_source_bookmarks(bookmark, bookmark_count);
+        bookmark_count += titles.len();
+        page_ids.extend(append_document(
+            &mut output_document,
+            loaded_document,
+            &titles,
+            &mut catalog,
+        ));
+    }
+
+    if page_ids.is_empty() {
+        error_t!("debug.root_not_found", item = "Page");
+        finish_busy_indicator(&busy);
+        return;
+    }
+    let Some(catalog) = catalog else {
+        error_t!("debug.root_not_found", item = "Catalog");
+        finish_busy_indicator(&busy);
+        return;
+    };
+
+    build_page_tree(&mut output_document, &page_ids, catalog);
+    build_outlines(&mut output_document);
+    save_document(&mut output_document, output_path);
+    report_failed(&errors);
     finish_busy_indicator(&busy);
-    // Save the merged PDF
-    // Store file in current working directory.
-    // Note: Line is excluded when running tests
 }

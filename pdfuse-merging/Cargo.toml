@@ -11,7 +11,6 @@ pdfuse-parameters = { path = "../pdfuse-parameters" }
 indicatif.workspace = true
 lopdf = {workspace = true}
 rust-i18n.workspace = true
-dashmap.workspace = true
 rayon.workspace=true
 regex = {workspace = true}
 anyhow = { workspace = true }

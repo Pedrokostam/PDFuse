@@ -1,15 +1,11 @@
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, ValueEnum, Serialize, Deserialize, PartialEq, Eq)]
-#[derive(Default)]
-pub enum Bookmarks{
+#[derive(Debug, Clone, Copy, ValueEnum, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum Bookmarks {
     /// No per-file bookmark is generated. Bookmarks already present in the
     /// input documents are still preserved.
     None,
-    /// No bookmark is generated and all bookmarks (outlines) present in the
-    /// input documents are removed.
-    Strip,
     /// A per-file bookmark containing only the index is generated.
     Index,
     /// A per-file bookmark containing only the filename is generated.

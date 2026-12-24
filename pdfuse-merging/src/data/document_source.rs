@@ -36,7 +36,7 @@ impl DocumentSources {
 
     pub fn get_source_bookmarks(&self, option: Bookmarks, starting_index: usize) -> Vec<String> {
         match option {
-            Bookmarks::None | Bookmarks::Strip => vec![],
+            Bookmarks::None => vec![],
             Bookmarks::Index => match &self {
                 DocumentSources::Single(_) => vec![starting_index.to_string()],
                 DocumentSources::Multiple(safe_paths) => (0..safe_paths.len())
@@ -91,7 +91,6 @@ mod tests {
     fn single_source_titles() {
         let s = DocumentSources::new_single(pdf("a.pdf"));
         assert!(titles(&s, Bookmarks::None).is_empty());
-        assert!(titles(&s, Bookmarks::Strip).is_empty());
         assert_eq!(titles(&s, Bookmarks::Index), ["5"]);
         assert_eq!(titles(&s, Bookmarks::Name), ["a.pdf"]);
         assert_eq!(titles(&s, Bookmarks::IndexName), ["5 - a.pdf"]);
@@ -101,7 +100,6 @@ mod tests {
     fn multi_source_titles() {
         let s = DocumentSources::new_multi([pdf("a.pdf"), pdf("b.pdf")]);
         assert!(titles(&s, Bookmarks::None).is_empty());
-        assert!(titles(&s, Bookmarks::Strip).is_empty());
         assert_eq!(titles(&s, Bookmarks::Index), ["5", "6"]);
         assert_eq!(titles(&s, Bookmarks::Name), ["a.pdf", "b.pdf"]);
         assert_eq!(titles(&s, Bookmarks::IndexName), ["5 - a.pdf", "6 - b.pdf"]);

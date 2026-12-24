@@ -80,7 +80,7 @@ mod tests {
         pdfuse_utils::init_logger();
         let temp: SafePath = env::temp_dir().join("can_merge_pdfs_test.pdf").into();
         if fs::exists(&temp).expect("Can't check file") {
-            fs::remove_file(&temp);
+            let _ = fs::remove_file(&temp);
         }
         let path = get_path_workspace().join("test_items").join("single_pdfs");
         let input: Vec<(&str, Page)> = vec![
@@ -347,13 +347,6 @@ mod tests {
         }
 
         #[test]
-        fn bookmarks_strip_removes_input_outline() {
-            let sources = vec![single_pdf("A4.pdf"), outline_fixture("bm_strip_outline")];
-            let toc = merge_and_read("bm_strip_outline", sources, Bookmarks::Strip);
-            assert!(toc.is_empty(), "{toc:?}");
-        }
-
-        #[test]
         fn bookmarks_index_plain_pdfs() {
             let toc = merge_and_read("bm_index_plain", plain(), Bookmarks::Index);
             assert_eq!(toc, vec![entry(1, "0", 1), entry(1, "1", 2), entry(1, "2", 3)]);
@@ -443,11 +436,97 @@ mod tests {
             vec![image("large.png"), image("cat1_vertical.jpg")]
         }
 
+
+        /// Outline "Heading" (no destination) -> "Child" (last page, if there is one).
+        fn heading_fixture(test: &str, page_count: usize) -> SourcePath {
+            let mut doc = Document::with_version("1.5");
+            let pages_id = doc.new_object_id();
+            let page_ids: Vec<_> = (0..page_count)
+                .map(|_| {
+                    doc.add_object(dictionary! {
+                        "Type" => "Page",
+                        "Parent" => pages_id,
+                        "MediaBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
+                    })
+                })
+                .collect();
+            doc.set_object(
+                pages_id,
+                dictionary! {
+                    "Type" => "Pages",
+                    "Kids" => page_ids.iter().map(|id| (*id).into()).collect::<Vec<Object>>(),
+                    "Count" => page_count as u32,
+                },
+            );
+            let outlines_id = doc.new_object_id();
+            let heading_id = doc.new_object_id();
+            let mut child = dictionary! {
+                "Title" => Object::string_literal("Child"),
+                "Parent" => heading_id,
+            };
+            if let Some(&last) = page_ids.last() {
+                child.set("Dest", vec![last.into(), "Fit".into()]);
+            }
+            let child_id = doc.add_object(child);
+            doc.set_object(
+                heading_id,
+                dictionary! {
+                    "Title" => Object::string_literal("Heading"),
+                    "Parent" => outlines_id,
+                    "First" => child_id,
+                    "Last" => child_id,
+                    "Count" => 1,
+                },
+            );
+            doc.set_object(
+                outlines_id,
+                dictionary! { "First" => heading_id, "Last" => heading_id, "Count" => 2 },
+            );
+            let catalog_id = doc.add_object(dictionary! {
+                "Type" => "Catalog",
+                "Pages" => pages_id,
+                "Outlines" => outlines_id,
+            });
+            doc.trailer.set("Root", catalog_id);
+            let path = env::temp_dir().join(format!("{test}_heading_fixture.pdf"));
+            doc.save(&path).expect("Can't save the heading fixture");
+            SourcePath::Pdf(path.into())
+        }
+
+        #[test]
+        fn bookmarks_heading_without_destination_lands_on_first_page() {
+            let source = heading_fixture("bm_heading", 2);
+            let toc = merge_and_read("bm_heading", vec![source], Bookmarks::None);
+            assert_eq!(toc, vec![entry(1, "Heading", 1), entry(2, "Child", 2)]);
+        }
+
+        /// Neither a file bookmark nor the input's own outline has a page to point at.
+        #[test]
+        fn bookmarks_skip_input_without_pages() {
+            let sources = vec![single_pdf("A4.pdf"), heading_fixture("bm_empty", 0)];
+            let output: SafePath = env::temp_dir().join("bm_empty.pdf").into();
+            let _ = fs::remove_file(&output);
+            let params = Parameters {
+                output_file: output.clone(),
+                ..Default::default()
+            };
+            load(
+                sources.into_iter().enumerate().map(|(i, s)| Indexed::new(i, s)).collect(),
+                &params,
+            );
+            let toc = Document::load(output.as_path())
+                .expect("Output must be loadable")
+                .get_toc()
+                .expect("Output must have bookmarks");
+            let titles: Vec<_> = toc.toc.iter().map(|t| (t.title.as_str(), t.page)).collect();
+            assert_eq!(titles, [("0 - A4.pdf", 1)]);
+            assert!(toc.errors.is_empty(), "{:?}", toc.errors);
+        }
+
         #[test]
         fn bookmarks_image_bundle() {
             let cases = [
                 (Bookmarks::None, vec![]),
-                (Bookmarks::Strip, vec![]),
                 (Bookmarks::Index, vec![entry(1, "0", 1), entry(1, "1", 2)]),
                 (
                     Bookmarks::Name,
@@ -477,6 +556,72 @@ mod tests {
             assert_eq!(toc[1].0, 1);
             assert_eq!(&toc[2..4], &[entry(2, "Chapter", 2), entry(3, "Section", 3)]);
             assert_eq!(toc[4], entry(1, "2 - large.png", 4));
+        }
+    }
+    
+    mod page_tree_tests {
+        use super::*;
+        use lopdf::{dictionary, Dictionary, Document, Object};
+
+        /// One page. `on_pages` goes on the Pages node, `on_page` on the page.
+        /// The Pages node is its own Parent, which is a cycle.
+        fn fixture(name: &str, on_pages: Dictionary, on_page: Dictionary) -> SourcePath {
+            let mut doc = Document::with_version("1.5");
+            let pages_id = doc.new_object_id();
+            let mut page = on_page;
+            page.set("Type", "Page");
+            page.set("Parent", pages_id);
+            let page_id = doc.add_object(page);
+            let mut pages = on_pages;
+            pages.set("Type", "Pages");
+            pages.set("Parent", pages_id);
+            pages.set("Kids", vec![Object::Reference(page_id)]);
+            pages.set("Count", 1);
+            doc.set_object(pages_id, pages);
+            let catalog_id = doc.add_object(dictionary! {
+                "Type" => "Catalog",
+                "Pages" => pages_id,
+            });
+            doc.trailer.set("Root", catalog_id);
+            let path = env::temp_dir().join(name);
+            doc.save(&path).expect("Can't save the fixture");
+            SourcePath::Pdf(path.into())
+        }
+
+        #[test]
+        fn inherited_attributes_stay_with_their_own_document() {
+            pdfuse_utils::init_logger();
+            let media_box = |side: i64| -> Object { vec![0.into(), 0.into(), side.into(), side.into()].into() };
+            let first = fixture(
+                "tree_first.pdf",
+                dictionary! { "Rotate" => 90 },
+                dictionary! { "MediaBox" => media_box(100) },
+            );
+            let second = fixture(
+                "tree_second.pdf",
+                dictionary! { "MediaBox" => media_box(300) },
+                Dictionary::new(),
+            );
+            let output: SafePath = env::temp_dir().join("tree_merged.pdf").into();
+            let _ = fs::remove_file(&output);
+            let params = Parameters {
+                output_file: output.clone(),
+                ..Default::default()
+            };
+            load(vec![Indexed::new(0, first), Indexed::new(1, second)], &params);
+
+            let doc = Document::load(output.as_path()).expect("Output must be loadable");
+            let pages: Vec<_> = doc
+                .page_iter()
+                .map(|id| doc.get_dictionary(id).unwrap())
+                .collect();
+            assert_eq!(pages.len(), 2);
+            assert_eq!(pages[0].get(b"Rotate").unwrap().as_i64().unwrap(), 90);
+            assert!(!pages[1].has(b"Rotate"));
+            assert_eq!(pages[1].get(b"MediaBox").unwrap(), &media_box(300));
+            let root_id = pages[1].get(b"Parent").unwrap().as_reference().unwrap();
+            let root = doc.get_dictionary(root_id).unwrap();
+            assert!(!root.has(b"Rotate") && !root.has(b"MediaBox") && !root.has(b"Parent"));
         }
     }
 }

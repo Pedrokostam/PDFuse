@@ -2,7 +2,7 @@
 use std::{
     fs::File,
     io::{BufRead, BufReader, Cursor, Read, Seek},
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 use image::{DynamicImage, ImageReader};

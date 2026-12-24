@@ -235,10 +235,11 @@ impl From<Page> for CustomPage {
     }
 }
 
+#[cfg(test)]
 pub(crate) mod tests {
     #![allow(clippy::expect_fun_call)]
-
     use super::*;
+
     #[test]
     fn parsing_custom() {
         let test_vals = vec![
