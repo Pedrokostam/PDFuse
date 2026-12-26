@@ -16,7 +16,7 @@ pub use imager::Imager;
 pub use loaded_document::LoadedDocument;
 pub use loaded_image::LoadedImage;
 
-use crate::{conditional_slow_down, error::DocumentLoadError};
+use crate::{conditional_slow_down, data::loaded_image::LoadableImage, error::DocumentLoadError};
 mod bookmarks;
 mod document_source;
 mod imager;
@@ -44,6 +44,7 @@ where
 const FILE_BOOKMARK_COLOR: [f32; 3] = [0.0, 0.0, 1.0];
 
 pub enum Data {
+    LoadableImage(LoadableImage),
     Image(LoadedImage),
     Document(LoadedDocument),
 }
@@ -74,6 +75,9 @@ impl Display for Data {
                 path = image_data.source_path().display()
             ),
             Data::Document(document_data) => document_data.fmt(f),
+            Data::LoadableImage(loadable_image) => {
+                write!(f, "Image file from {}", loadable_image.path())
+            }
         }
     }
 }
@@ -218,6 +222,28 @@ fn sequential_documentize(
                             }
                         };
                     }
+                    Data::LoadableImage(loadable_image) => {
+                        let loaded_image_res = loadable_image.load();
+                        if let Ok(loaded_image) = loaded_image_res {
+                            let refimg = imager.get_or_insert_with(|| {
+                                Imager::new(
+                                    "title",
+                                    guide.get_size(index),
+                                    parameters.image_dpi,
+                                    parameters.margin,
+                                    parameters.image_quality,
+                                    parameters.image_lossless_compression,
+                                )
+                            });
+                            match refimg.add_image(loaded_image) {
+                                Ok(_) => (),
+                                Err(e) => {
+                                    output.push(Indexed::new(index, Err(e.into())));
+                                    imager = None;
+                                }
+                            };
+                        }
+                    }
                 };
                 Ok(())
             }
@@ -249,6 +275,12 @@ fn parallel_documentize(
                     Data::Image(loaded_image) => {
                         one_image_imager(loaded_image, parameters, guide, index)
                     }
+                    Data::LoadableImage(loadable_image) => match loadable_image.load() {
+                        Ok(loaded_image) => {
+                            one_image_imager(loaded_image, parameters, guide, index)
+                        }
+                        Err(e) => Err(DocumentLoadError::InvalidImage(e)),
+                    },
                 },
             };
             Indexed::new(index, value)
@@ -275,6 +307,12 @@ fn parallel_documentize_seq(
                     Data::Image(loaded_image) => {
                         one_image_imager(loaded_image, parameters, guide, index)
                     }
+                    Data::LoadableImage(loadable_image) => match loadable_image.load() {
+                        Ok(loaded_image) => {
+                            one_image_imager(loaded_image, parameters, guide, index)
+                        }
+                        Err(e) => Err(DocumentLoadError::InvalidImage(e)),
+                    },
                 },
             };
             Indexed::new(index, value)
@@ -319,7 +357,7 @@ fn one_image_imager(
     }
 }
 
-pub fn load(sources: Vec<Indexed<SourcePath>>, parameters: &Parameters) {
+pub fn merge(sources: Vec<Indexed<SourcePath>>, parameters: &Parameters) {
     if !sources.is_sorted_by_key(|x| x.index()) {
         panic!("Paths are supposed to be sorted already!");
     }
@@ -344,10 +382,16 @@ pub fn load(sources: Vec<Indexed<SourcePath>>, parameters: &Parameters) {
     // load all PDFs as Data - limited only by disk IO
     let loaded_pdfs = vector_map(pdfs_to_load, preload_pdf_indexed, "_&Preloading PDFs");
 
-    // load all images as Data - limited only by disk IO
-    let loaded_images: Vec<IndexedPdfResult<Data>> =
-        vector_map(images_to_load, preload_image_indexed, "_&Preloading images");
-
+    println!("{:?}",env::vars());
+    let loaded_images: Vec<IndexedPdfResult<Data>> = if env::var("loadable") == Ok("1".into()) {
+        vector_map(
+            images_to_load,
+            prenothing_image_indexed,
+            "_&Prenothing images",
+        )
+    } else {
+        vector_map(images_to_load, preload_image_indexed, "_&Preloading images")
+    };
     // drop(busy);
     let mut all_documents_to_merge = match branch {
         size_guide::GuideRequirement::SizeInformationNotNeeded => {
@@ -372,7 +416,6 @@ pub fn load(sources: Vec<Indexed<SourcePath>>, parameters: &Parameters) {
     );
 }
 
-
 fn inspect_err(error: &impl Error) {
     error!("{error}")
 }
@@ -384,6 +427,12 @@ fn preload_image_indexed(path: Indexed<SafePath>) -> Indexed<PdfResult<Data>> {
             .map_err(Into::into)
             .inspect_err(inspect_err)
     })
+}
+fn prenothing_image_indexed(path: Indexed<SafePath>) -> Indexed<PdfResult<Data>> {
+    Indexed::new(
+        path.index(),
+        Ok(Data::LoadableImage(LoadableImage::new(path.take_out()))),
+    )
 }
 fn preload_pdf_indexed(path: Indexed<SafePath>) -> Indexed<PdfResult<Data>> {
     path.map_with_index(preload_pdf)
@@ -481,9 +530,7 @@ fn append_document(
     add_bookmarks(output, &input, titles, &page_ids, is_multi);
 
     // Keep the first catalog for its document-level settings.
-    *catalog = catalog
-        .take()
-        .or_else(|| input.catalog().ok().cloned());
+    *catalog = catalog.take().or_else(|| input.catalog().ok().cloned());
     // Inserting into `objects` directly does not advance `max_id`.
     output.max_id = input.max_id;
     output.objects.extend(input.objects);

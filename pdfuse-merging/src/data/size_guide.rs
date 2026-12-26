@@ -1,5 +1,5 @@
-use pdfuse_parameters::{Parameters};
 use pdfuse_parameters::path::SourcePath;
+use pdfuse_parameters::Parameters;
 use pdfuse_sizing::paper::CustomPage;
 use pdfuse_sizing::Size;
 use pdfuse_utils::Indexed;
@@ -105,7 +105,7 @@ impl SizeGuide {
             match ind_res.value() {
                 Err(_) => continue,
                 Ok(data) => match data {
-                    Data::Image(_) => {
+                    Data::Image(_) | Data::LoadableImage(_) => {
                         let last_val = size_map.last().unwrap_or(&leading);
                         size_map.resize(ind_res.index() + 1, *last_val);
                     } // there should be no images here anyway

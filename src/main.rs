@@ -29,11 +29,9 @@ fn main_impl() -> Result<(), ConfigError> {
     let end_time_parse: std::time::Instant = std::time::Instant::now();
     let millis_parse = (end_time_parse - start_time_parse).as_millis();
     debug_t!("debug.command_parsed_time", millis = millis_parse);
-    // return Ok(());
     let start_time_merge = std::time::Instant::now();
-
     let (files, parameters) = params_with_paths.deconstruct();
-    pdfuse_merging::load(files, &parameters);
+    pdfuse_merging::merge(files, &parameters);
 
     let end_time_merge = std::time::Instant::now();
     let millis_merge = (end_time_merge - start_time_merge).as_secs_f64();

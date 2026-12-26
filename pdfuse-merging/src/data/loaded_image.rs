@@ -218,10 +218,27 @@ impl LoadedImage2 {
     }
 }
 
+#[derive(Clone)]
+pub struct LoadableImage {
+    path: SafePath,
+}
+
+impl LoadableImage {
+    pub fn new(path: impl AsRef<Path>)->Self{
+        LoadableImage { path: path.as_ref().into() }
+    }
+    pub fn load(self) -> Result<LoadedImage, ImageLoadError> {
+        LoadedImage::load(self.path)
+    }
+    pub fn path(&self) -> &SafePath {
+        &self.path
+    }
+}
+
 pub struct LoadedImage {
     image: Box<DynamicImage>,
     raw_data: Option<Vec<u8>>,
-    source_path: SourcePath,
+    path: SafePath,
 }
 impl From<LoadedImage> for DynamicImage {
     fn from(value: LoadedImage) -> Self {
@@ -233,13 +250,14 @@ impl LoadedImage {
         self.image.width()
     }
     pub fn deconstruct(self) -> (DynamicImage, SourcePath) {
-        (*self.image, self.source_path)
+        let source_path = self.source_path();
+        (*self.image, source_path)
     }
     pub fn height(&self) -> u32 {
         self.image.height()
     }
-    pub fn source_path(&self) -> &SourcePath {
-        &self.source_path
+    pub fn source_path(&self) -> SourcePath {
+        SourcePath::Image(self.path.clone())
     }
     pub fn clear_raw_data(&mut self) {
         self.raw_data = None;
@@ -251,8 +269,8 @@ impl LoadedImage {
         self.image.into_bytes()
     }
     pub fn load(path: impl AsRef<Path>) -> Result<LoadedImage, ImageLoadError> {
-        let source_path = SourcePath::Image(path.as_ref().into());
-        let file = File::open(&source_path)?;
+        let safe_path: SafePath = path.as_ref().into();
+        let file = File::open(&safe_path)?;
 
         // kinda bad, but it lets as keeps the original data
         let file_len = file.metadata()?.len() as usize;
@@ -282,7 +300,7 @@ impl LoadedImage {
         Ok(LoadedImage {
             image: Box::new(decoded_image),
             raw_data,
-            source_path,
+            path: safe_path,
         })
     }
 }

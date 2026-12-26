@@ -1,11 +1,17 @@
+use std::collections::HashSet;
+use std::ffi::OsString;
+
+use crate::path::SafeDestination;
+use crate::LogLevel;
 use crate::{
     path::{SafePath, SourcePath},
     Bookmarks,
 };
 
+use clap::builder::{styling, OsStr};
 use pdfuse_sizing::paper::{CustomPage, Page};
 use pdfuse_utils::Indexed;
-
+use serde::{Deserialize, Serialize};
 /// Parameters used during conversion, creation, and merging of PDFs.
 #[derive(Debug, Clone, Default)]
 pub struct Parameters {
@@ -24,6 +30,11 @@ pub struct Parameters {
     pub output_file: SafePath,
 }
 
+pub const STYLES: styling::Styles = styling::Styles::styled()
+    .header(styling::AnsiColor::Magenta.on_default().bold().italic())
+    .usage(styling::AnsiColor::BrightMagenta.on_default().bold())
+    .literal(styling::AnsiColor::Green.on_default().bold())
+    .placeholder(styling::AnsiColor::Cyan.on_default());
 /// Parameters for operation of the main app, with paths to process.
 #[derive(Debug)]
 pub struct ParametersWithPaths {

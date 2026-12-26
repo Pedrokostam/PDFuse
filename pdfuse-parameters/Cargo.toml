@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-clap = { workspace = true, features = ["color","cargo","unicode","wrap_help","usage","help","error-context","suggestions","string"] }
+clap = { workspace = true, features = ["color","cargo","unicode","wrap_help","usage","help","error-context","suggestions","string","derive"] }
 pdfuse-sizing = { path = "../pdfuse-sizing" }
 pdfuse-utils = { path = "../pdfuse-utils" }
 dirs.workspace = true

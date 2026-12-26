@@ -9,7 +9,8 @@ pub mod data;
 pub mod merger;
 // mod documenter;
 pub mod error;
-pub use data::load;
+mod pool;
+pub use data::merge;
 rust_i18n::i18n!();
 
 pub(crate) fn conditional_slow_down() {
@@ -122,7 +123,7 @@ mod tests {
             output_file: temp.clone(),
             ..Default::default()
         };
-        load(source.iter().map(|x| x.0.clone()).collect(), &params);
+        merge(source.iter().map(|x| x.0.clone()).collect(), &params);
         for t in source {
             let size = run_command(temp.as_path(), t.0.index()).expect("Can't parse page size");
             assert_eq!(
@@ -168,7 +169,7 @@ mod tests {
                 .enumerate()
                 .map(|(i, s)| Indexed::new(i, s))
                 .collect();
-            load(indexed, &params);
+            merge(indexed, &params);
             assert!(output.as_path().exists(), "Output was not written");
             let pages = lopdf::Document::load(output.as_path())
                 .expect("Output must be loadable")
@@ -315,7 +316,7 @@ mod tests {
                 .enumerate()
                 .map(|(i, s)| Indexed::new(i, s))
                 .collect();
-            load(indexed, &params);
+            merge(indexed, &params);
             assert!(output.as_path().exists(), "Output was not written");
             let doc = Document::load(output.as_path()).expect("Output must be loadable");
             match doc.get_toc() {
@@ -510,7 +511,7 @@ mod tests {
                 output_file: output.clone(),
                 ..Default::default()
             };
-            load(
+            merge(
                 sources.into_iter().enumerate().map(|(i, s)| Indexed::new(i, s)).collect(),
                 &params,
             );
@@ -608,7 +609,7 @@ mod tests {
                 output_file: output.clone(),
                 ..Default::default()
             };
-            load(vec![Indexed::new(0, first), Indexed::new(1, second)], &params);
+            merge(vec![Indexed::new(0, first), Indexed::new(1, second)], &params);
 
             let doc = Document::load(output.as_path()).expect("Output must be loadable");
             let pages: Vec<_> = doc

@@ -1,6 +1,4 @@
 use core::fmt;
-#[cfg(windows)]
-use std::sync::LazyLock;
 use pdfuse_utils::{debug_t, error_t};
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
@@ -8,6 +6,8 @@ use std::borrow::Borrow;
 use std::ffi::OsStr;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::sync::LazyLock;
 use std::{env, io};
 
 fn replace_env_var(caps: &Captures) -> String {
@@ -149,6 +149,10 @@ impl SafePath {
             .unwrap_or_else(|| OsStr::new("No filename"))
             .to_string_lossy()
             .to_string()
+    }
+
+    pub fn current_working_dir() -> Self {
+        SafePath(".".into())
     }
 }
 
