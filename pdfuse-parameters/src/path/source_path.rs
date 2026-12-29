@@ -23,7 +23,7 @@ impl PartialOrd for SourcePath {
     }
 }
 
-impl Deref for SourcePath{
+impl Deref for SourcePath {
     type Target = SafePath;
 
     fn deref(&self) -> &Self::Target {
@@ -35,8 +35,8 @@ impl Deref for SourcePath{
 
 impl Ord for SourcePath {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        let this_path:&SafePath = self;
-        let that_path:&SafePath = other;
+        let this_path: &SafePath = self;
+        let that_path: &SafePath = other;
         this_path.cmp(that_path)
     }
 }
@@ -102,6 +102,18 @@ impl Display for SourcePath {
 }
 
 impl SourcePath {
+    pub fn is_libre(&self) -> bool {
+        matches!(self, SourcePath::LibreDocument(_))
+    }
+    pub fn is_image(&self) -> bool {
+        matches!(self, SourcePath::Image(_))
+    }
+    pub fn is_pdf(&self) -> bool {
+        matches!(self, SourcePath::Pdf(_))
+    }
+    pub fn is_sized(&self) -> bool {
+        !self.is_image()
+    }
     pub fn try_from_path(path: &Path) -> Result<Self, InvalidSourceTypeError> {
         let safe_path: SafePath = path.into();
         let ext = safe_path

@@ -151,7 +151,7 @@ impl SafePath {
             .to_string()
     }
 
-    pub fn current_working_dir() -> Self {
+    pub fn current() -> Self {
         SafePath(".".into())
     }
 }

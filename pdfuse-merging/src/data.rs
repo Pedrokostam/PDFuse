@@ -14,6 +14,7 @@ use std::{collections::HashSet, env, error::Error, fmt::Display, fs::File, path:
 
 pub use imager::Imager;
 pub use loaded_document::LoadedDocument;
+pub use loaded_document::convert_document_to_pdf;
 pub use loaded_image::LoadedImage;
 
 use crate::{conditional_slow_down, data::loaded_image::LoadableImage, error::DocumentLoadError};
